@@ -12,18 +12,18 @@
 <link rel="stylesheet" href="estilo.css">
 <style>
 /* Menú: una tarjeta por juego, vestido con el mundo en el que va Parada. */
-body { justify-content: center; gap: 2.4vh; }
+body { justify-content: center; gap: 2vh; }
 h1 { margin: 0; font-size: 1.7em; text-align: center; }
 #ded { margin: 0; font-size: 1.1em; }
 .game {
-  display: flex; align-items: center; gap: 14px; width: min(88vw, 400px); padding: 13px 18px; text-decoration: none; color: var(--ink);
+  display: flex; align-items: center; gap: 14px; width: min(88vw, 400px); padding: 10px 16px; text-decoration: none; color: var(--ink);
   background: var(--card, var(--panel)); border-radius: var(--panel-r); outline: var(--stitch); outline-offset: -5px;
   box-shadow: 0 5px 0 var(--panel-d), 0 9px 10px #0003, inset 0 2px 0 #fff4;
 }
 .game:active { translate: 0 3px; box-shadow: 0 2px 0 var(--panel-d), inset 0 2px 0 #fff4; }
-.ico { flex: none; font-size: 2.6em; font-style: normal; }
-.game b { display: block; font-size: 1.3em; }
-.game small { display: block; margin: .25em 0; font-size: .85em; font-weight: 600; opacity: .85; }
+.ico { flex: none; font-size: 2.2em; font-style: normal; }
+.game b { display: block; font-size: 1.2em; }
+.game small { display: block; margin: .15em 0; font-size: .85em; font-weight: 600; opacity: .85; }
 .game em { font-size: .85em; }
 </style>
 </head>
@@ -34,19 +34,20 @@ h1 { margin: 0; font-size: 1.7em; text-align: center; }
 <a class="game" href="parada.html"><span class="ico"></span><span><b>Parada</b><small>Saca las piezas y sube a todos los pasajeros.</small><em></em></span></a>
 <a class="game" href="rincones.html"><span class="ico"></span><span><b>Rincones</b><small>Un gato por fila, columna y zona, sin tocarse.</small><em></em></span></a>
 <a class="game" href="memoria.html"><span class="ico"></span><span><b>Memoria</b><small>Encuentra las parejas de gatos, a solas o de a dos.</small><em></em></span></a>
+<a class="game" href="sopa.html"><span class="ico"></span><span><b>Sopa de letras</b><small>Encuentra las palabras escondidas de cada mundo.</small><em></em></span></a>
 
 <script src="mundos.js"></script>
 <script>
 const WORLD_LEN = 15; // niveles por mundo, igual en los dos juegos
 const saved = key => { try { return Math.max(1, Math.floor(+localStorage[key]) || 1); } catch { return 1; } };
-const levels = [saved('level'), saved('rinconesLevel'), saved('memoriaLevel')]; // mismo orden que las tarjetas
+const levels = [saved('level'), saved('rinconesLevel'), saved('memoriaLevel'), saved('sopaLevel')]; // mismo orden que las tarjetas
 const world = lv => (lv - 1) / WORLD_LEN | 0;
 
 setWorld(world(levels[0]), false, Math.random);
 $('ded').textContent = DEDICATORIA;
 document.querySelectorAll('.game').forEach((card, i) => {
   const w = WORLDS[world(levels[i]) % WORLDS.length];
-  card.querySelector('.ico').textContent = [w.icon, '🐱', '🐾'][i];
+  card.querySelector('.ico').textContent = [w.icon, '🐱', '🐾', '🔤'][i];
   card.querySelector('em').textContent = `Nivel ${levels[i]} · ${w.name}`;
 });
 </script>

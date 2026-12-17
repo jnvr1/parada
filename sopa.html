@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4fbff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Sopa de letras</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+/* La sopa usa los mundos y paneles de estilo.css; acá va solo lo propio: la grilla de letras y la lista de palabras. */
+body {
+  --s: min(calc(92vw / var(--n)), calc(50vh / var(--n))); /* lado de una celda: entra a lo ancho y a lo alto */
+  --bw: calc(var(--s) * var(--n));
+}
+header, #words, #tip { width: max(var(--bw), min(92vw, 330px)); }
+#lvl { font-size: .9em; }
+.tools { display: flex; gap: 8px; }
+/* Papel claro y tinta oscura en todos los mundos: las letras tienen que leerse siempre. Filas y columnas de tamaño fijo. */
+#grid {
+  display: grid; grid-template: repeat(var(--n), var(--s)) / repeat(var(--n), var(--s));
+  padding: 6px; background: #fffdf6; border: 6px solid var(--rim); border-radius: min(var(--rim-r), 16px); outline: var(--rim-stitch); outline-offset: -5px;
+  box-shadow: 0 8px 0 var(--rim-d), 0 16px 16px #0004; touch-action: none; /* arrastrar selecciona, no mueve la página */
+}
+.cell { display: grid; place-items: center; border-radius: 32%; color: #2b2b33; font: 700 calc(var(--s) * .56)/1 system-ui, sans-serif; }
+.cell.hit { background: var(--z); }              /* letra de una palabra encontrada */
+.cell.sel { background: #2b2b33; color: #fff; }  /* selección en curso */
+.cell.hint { animation: glow 1s 2; }
+@keyframes glow { 50% { background: #f2c14e; scale: 1.25; } }
+#words { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.word { padding: .3em .75em; background: var(--card, var(--panel)); border-radius: 99px; box-shadow: 0 3px 0 var(--panel-d); font-size: .82em; font-style: normal; }
+.word.done { background: var(--z); color: #2b2b33; text-decoration: line-through; opacity: .75; box-shadow: none; }
+</style>
+</head>
+<body>
+<div id="deco"></div>
+<div id="banner"></div>
+<header>
+  <button id="home" aria-label="Volver al menú">🏠</button><span id="lvl"></span>
+  <span class="tools"><button id="hint" aria-label="Pista">💡</button><button id="restart" aria-label="Reiniciar nivel">↻</button></span>
+</header>
+<div id="grid"></div>
+<div id="words"></div>
+<div id="tip"></div>
+<div id="msg" hidden><div id="card"><span id="msgIcon"></span><span id="msgText"></span><button id="msgBtn">Siguiente</button></div></div>
+
+<script src="sopa.js"></script>
+<script src="mundos.js"></script>
+<script>
+let level = 1, L, found, cells, over;
+let from = -1, dragged = false, anchor = -1, sel = []; // selección: arrastre en curso, o primer toque esperando el segundo
+try { level = +localStorage.sopaLevel || 1; } catch {}
+level = Math.floor(+new URLSearchParams(location.search).get('nivel')) || level; // ?nivel=20 salta a ese nivel
+
+// La jugada en curso se guarda en el teléfono: qué palabras ya se encontraron. sig evita restaurarla sobre otra sopa.
+const sig = () => L.grid.join('');
+function save() { try { localStorage.sopaGame = JSON.stringify({ sig: sig(), found }); } catch {} }
+function forget() { try { localStorage.removeItem('sopaGame'); } catch {} }
+function restore() {
+  try {
+    const g = JSON.parse(localStorage.sopaGame);
+    if (g.sig === sig() && g.found.length === found.length) found = g.found.map(Boolean);
+  } catch {} // sin jugada guardada, o ilegible: se empieza de cero
+}
+
+function start(resume) { // resume: retomar la jugada guardada (solo al abrir el juego)
+  L = makeLevel(level);
+  found = L.words.map(() => false);
+  if (resume === true) restore(); else forget();
+  over = false;
+  from = anchor = -1;
+  sel = [];
+  $('msg').hidden = true;
+  document.querySelectorAll('.confetti').forEach(el => el.remove());
+  enterWorld(level, L.world, false, rng(level));
+  document.body.style.setProperty('--n', L.n);
+  $('lvl').textContent = `${W.icon} Nivel ${level} · ${W.name}`;
+  $('tip').textContent = level < 4 ? 'Arrastra el dedo sobre la palabra, o toca su primera letra y después la última.' : level < 11 ? 'Ahora también hay palabras en diagonal.' : level < 14 ? 'Ojo: ahora algunas palabras están al revés.' : '';
+  cells = L.grid.map((ch, c) => { const el = chip('cell', null, ch); el.dataset.i = c; return el; });
+  $('grid').replaceChildren(...cells);
+  paint();
+}
+
+function paint() { // letras encontradas, selección en curso y lista de palabras
+  const color = Array(cells.length).fill('');
+  L.words.forEach((w, i) => { if (found[i]) w.cells.forEach(c => color[c] = ZONES[i % ZONES.length]); });
+  cells.forEach((el, c) => {
+    el.className = 'cell' + (sel.includes(c) ? ' sel' : color[c] ? ' hit' : '');
+    el.style.setProperty('--z', color[c] || 'none');
+  });
+  $('words').replaceChildren(...L.words.map((w, i) => {
+    const el = chip('word' + (found[i] ? ' done' : ''), null, w.word);
+    el.style.setProperty('--z', ZONES[i % ZONES.length]);
+    return el;
+  }));
+}
+
+function tryLine(line) { // ¿las letras elegidas son una palabra que falta?
+  const i = match(L, found, line);
+  if (i < 0) return;
+  found[i] = true;
+  save();
+  if (!found.every(Boolean)) return;
+  over = true;
+  forget();
+  try { localStorage.sopaLevel = level + 1; } catch {} // ya cuenta como ganado aunque cierren antes del cartel
+  const playing = L;
+  setTimeout(() => { if (playing === L) end(); }, 500);
+}
+
+// Dos formas de elegir: arrastrar de la primera letra a la última, o tocar una y después la otra.
+const cellAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.parentNode === $('grid') ? +el.dataset.i : -1; };
+$('grid').onpointerdown = e => {
+  const c = cellAt(e);
+  if (over || c < 0) return;
+  from = c; dragged = false;
+  sel = anchor >= 0 && anchor !== c ? snap(L.n, anchor, c) : [c];
+  try { $('grid').setPointerCapture(e.pointerId); } catch {} // seguir recibiendo el arrastre aunque el dedo salga de la grilla
+  paint();
+};
+$('grid').onpointermove = e => {
+  const c = cellAt(e);
+  if (from < 0 || c < 0 || (c === from && !dragged)) return;
+  dragged = true;
+  sel = snap(L.n, from, c);
+  paint();
+};
+$('grid').onpointerup = $('grid').onpointercancel = e => {
+  if (from < 0) return;
+  const start = from;
+  from = -1;
+  if (e.type === 'pointercancel') { sel = []; anchor = -1; }
+  else if (dragged) { tryLine(sel); sel = []; anchor = -1; }               // arrastre
+  else if (anchor >= 0 && anchor !== start) { tryLine(snap(L.n, anchor, start)); sel = []; anchor = -1; } // segundo toque
+  else { anchor = anchor === start ? -1 : start; sel = anchor < 0 ? [] : [start]; }                       // primer toque (o lo cancela)
+  paint();
+};
+
+function hint() { // hace brillar la primera letra de una palabra que falta
+  const i = found.indexOf(false);
+  if (over || i < 0) return;
+  replay(cells[L.words[i].cells[0]], 'hint');
+}
+
+function end() {
+  $('msgIcon').textContent = W.icon;
+  $('msgText').textContent = `¡Encontraste las ${L.words.length} palabras!`;
+  level++;
+  confetti();
+  $('msg').hidden = false;
+}
+
+$('msgBtn').onclick = $('restart').onclick = () => start();
+$('hint').onclick = hint;
+$('home').onclick = () => location.href = './';
+start(true);
+</script>
+</body>
+</html>

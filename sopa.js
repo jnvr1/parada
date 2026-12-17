@@ -29,8 +29,19 @@ const WORDS = [
   ['CORONA', 'ORO', 'ROSA', 'LUJO', 'PELUCA', 'TREN', 'FIESTA', 'MARMOL', 'DESFILE', 'BANQUETE', 'TRONO', 'JOYA', 'SEDA', 'CAPITOLIO'], // El Capitolio
   ['MEDUSA', 'BURBUJA', 'NEON', 'ACUARIO', 'LUZ', 'AGUA', 'BRILLO', 'PROFUNDO', 'FLOTAR', 'TENTACULO', 'AZUL', 'MAREA', 'PULPO', 'VIDRIO'], // Acuario de medusas
 ];
-// Palabras de ustedes: en cada nivel entra una, en ronda. Mismas reglas: mayúsculas, sin tildes, sin espacios, hasta 10 letras.
-const PERSONALES = ['PIOJA'];
+// Palabras sueltas, de cualquier tema: en cada nivel se mezclan al azar con las del mundo, para que no se repitan siempre
+// las mismas. Mismas reglas: mayúsculas, sin tildes, sin espacios, de 3 a 10 letras.
+const GENERALES = [
+  'PIOJA', 'AMOR', 'BESO', 'ABRAZO', 'RISA', 'SUEÑO', 'CAMINO', 'VIAJE', 'MONTAÑA', 'RIO', 'LAGO', 'FLOR', 'ARBOL', 'HOJA', 'LLUVIA',
+  'VIENTO', 'SOL', 'COMETA', 'PLANETA', 'GALAXIA', 'CASA', 'VENTANA', 'COCINA', 'LIBRO', 'CUENTO', 'POEMA', 'CANCION', 'GUITARRA',
+  'TAMBOR', 'REGALO', 'GLOBO', 'CHOCOLATE', 'MANGO', 'LIMON', 'NARANJA', 'SANDIA', 'UVA', 'PERA', 'DURAZNO', 'PIÑA', 'TACO', 'QUESO',
+  'LECHE', 'PERRO', 'CONEJO', 'PANDA', 'KOALA', 'ZORRO', 'BUHO', 'COLIBRI', 'MARIPOSA', 'ABEJA', 'DELFIN', 'BALLENA', 'TORTUGA',
+  'JIRAFA', 'ELEFANTE', 'LEON', 'TIGRE', 'OSO', 'CABALLO', 'UNICORNIO', 'DRAGON', 'HADA', 'MAGIA', 'CASTILLO', 'PRINCESA', 'MAPA',
+  'BARCO', 'AVION', 'BICICLETA', 'PATINES', 'PELOTA', 'JUEGO', 'DADO', 'CARTA', 'PINTURA', 'COLOR', 'ROJO', 'VERDE', 'MORADO',
+  'DORADO', 'TARDE', 'VERANO', 'OTOÑO', 'PRIMAVERA', 'ABRIGO', 'BUFANDA', 'ZAPATO', 'SOMBRERO', 'VESTIDO', 'ANILLO', 'COLLAR',
+  'SONRISA', 'CORAZON', 'AMIGO', 'FAMILIA', 'PELICULA', 'PALOMITAS', 'CINE', 'FOTO', 'CAMARA', 'VOLCAN', 'DESIERTO', 'SELVA',
+  'ISLA', 'PUENTE', 'TORRE', 'MERCADO', 'PLAZA', 'FUENTE', 'FAROL', 'CAMPANA', 'TELESCOPIO', 'COHETE', 'ROBOT', 'PIRATA', 'NINJA',
+];
 
 // Direcciones en orden de dificultad: las 2 primeras se leen normal, después diagonales, y al final las que van al revés.
 const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1], [-1, 1]];
@@ -66,12 +77,13 @@ function makeLevel(level) {
   const p = params(level), n = p.n;
   for (let attempt = 0; ; attempt++) {
     const r = rng(level * 1000 + attempt), pick = k => r() * k | 0;
-    // palabras: una personal y el resto del mundo, sin que una quede escondida dentro de otra
-    const pool = [...WORDS[p.world % WORDS.length]].filter(w => w.length <= n);
-    for (let i = pool.length - 1; i > 0; i--) { const j = pick(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const mine = PERSONALES[(level - 1) % PERSONALES.length], words = mine && mine.length <= n ? [mine] : [];
-    for (const w of pool) if (words.length < p.count && !words.some(o => overlap(o, w))) words.push(w);
+    // palabras: la mitad del mundo y la otra mitad sueltas, al azar, sin que una quede escondida dentro de otra
+    const mixed = list => { const a = list.filter(w => w.length <= n); for (let i = a.length - 1; i > 0; i--) { const j = pick(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const words = [], take = (list, until) => { for (const w of list) if (words.length < until && !words.some(o => overlap(o, w))) words.push(w); };
+    take(mixed(WORDS[p.world % WORDS.length]), Math.ceil(p.count / 2));
+    take(mixed(GENERALES), p.count);
     if (words.length < p.count) continue;
+    for (let i = words.length - 1; i > 0; i--) { const j = pick(i + 1); [words[i], words[j]] = [words[j], words[i]]; } // la lista se muestra mezclada
 
     // se ubican de la más larga a la más corta; pueden cruzarse donde comparten letra
     const grid = Array(n * n).fill(''), placed = [];
@@ -109,17 +121,23 @@ function match(L, found, cells) {
 
 if (typeof module !== 'undefined' && require.main === module) {
   const assert = require('assert');
-  for (const list of [...WORDS, PERSONALES]) for (const w of list)
+  for (const list of [...WORDS, GENERALES]) for (const w of list)
     assert(w.length >= 3 && w.length <= 10 && [...w].every(ch => LETTERS.includes(ch)), `palabra inválida: ${w}`);
+  assert.equal(new Set(GENERALES).size, GENERALES.length, 'hay una palabra suelta repetida');
   let worst = 0;
+  const seen = new Set(), perWorld = []; // variedad: palabras distintas en total y por mundo
   for (let level = 1; level <= 300; level++) {
     const t0 = Date.now(), L = makeLevel(level), n = L.n, ms = Date.now() - t0;
     worst = Math.max(worst, ms);
     assert(ms < 500, `nivel ${level}: tarda demasiado en generarse (${ms} ms)`);
     assert(L.grid.length === n * n && L.grid.every(ch => ch.length === 1 && LETTERS.includes(ch)), `nivel ${level}: grilla incompleta`);
     assert(L.words.length === L.count && new Set(L.words.map(w => w.word)).size === L.count, `nivel ${level}: lista de palabras mal armada`);
+    const theme = WORDS[L.world % WORDS.length], fromWorld = L.words.filter(w => theme.includes(w.word)).length;
+    assert(fromWorld >= Math.ceil(L.count / 2), `nivel ${level}: quedaron pocas palabras del mundo (${fromWorld})`);
+    (perWorld[L.world] = perWorld[L.world] || new Set());
     const found = L.words.map(() => false);
     L.words.forEach((w, i) => {
+      seen.add(w.word); perWorld[L.world].add(w.word);
       assert.equal(w.cells.map(c => L.grid[c]).join(''), w.word, `nivel ${level}: ${w.word} no está donde dice`);
       assert.equal(occurrences(L.grid, n, w.word), 1, `nivel ${level}: ${w.word} aparece más de una vez`);
       const a = w.cells[0], b = w.cells[w.cells.length - 1];
@@ -138,5 +156,6 @@ if (typeof module !== 'undefined' && require.main === module) {
   assert.deepEqual(snap(5, 12, 2), [12, 7, 2], 'vertical hacia arriba');
   assert.deepEqual(snap(5, 23, 4), [23, 18, 13, 8, 3], 'casi vertical (1 a la derecha, 4 arriba) se ajusta a vertical');
   assert.deepEqual(snap(5, 23, 0), [23, 17, 11, 5], 'una diagonal que se saldría de la grilla se recorta en el borde');
-  console.log(`ok: 300 sopas generadas; cada palabra está una sola vez y se puede seleccionar; la más lenta tardó ${worst} ms`);
+  assert(perWorld.every(s => s.size >= 40), 'poca variedad de palabras dentro de un mundo');
+  console.log(`ok: 300 sopas generadas; cada palabra está una sola vez y se puede seleccionar; ${seen.size} palabras distintas en total, entre ${Math.min(...perWorld.map(s => s.size))} y ${Math.max(...perWorld.map(s => s.size))} por mundo; la más lenta tardó ${worst} ms`);
 }

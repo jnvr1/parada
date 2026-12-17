@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4fbff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Memoria</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+/* Memoria usa los mundos y paneles de estilo.css; acá va solo lo propio: las cartas. */
+body {
+  --gc: var(--cols); --gr: var(--rows); /* columnas y filas que se dibujan */
+  --gap: 8px; /* --s: lado de una carta; entra a lo ancho y a lo alto en cualquier pantalla */
+  --s: min(calc((92vw - (var(--gc) - 1) * var(--gap)) / var(--gc)), calc((62vh - (var(--gr) - 1) * var(--gap)) / var(--gr)));
+  --bw: calc(var(--gc) * var(--s) + (var(--gc) - 1) * var(--gap)); /* ancho del tablero */
+}
+@media (orientation: landscape) and (max-height: 520px) { body { --gc: var(--rows); --gr: var(--cols); } } /* teléfono acostado: el tablero también se acuesta */
+header, #info { width: max(var(--bw), min(92vw, 330px)); }
+#lvl { font-size: .9em; }
+.tools { display: flex; gap: 8px; }
+#info { display: flex; justify-content: center; gap: 10px; min-height: 2.3em; }
+.pill { padding: .35em 1em; background: var(--card, var(--panel)); border-radius: 99px; box-shadow: 0 3px 0 var(--panel-d); font-style: normal; }
+.pill.turn { outline: 3px solid var(--who); outline-offset: 2px; animation: hop .5s infinite alternate ease-in-out; } /* a quién le toca */
+/* filas y columnas de tamaño fijo: lo que haya dentro de una carta no puede agrandarla */
+#cards { display: grid; grid-template: repeat(var(--gr), var(--s)) / repeat(var(--gc), var(--s)); gap: var(--gap); }
+.card { perspective: 600px; cursor: pointer; }
+.in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .35s; }
+.card.up .in { transform: rotateY(180deg); }
+.back, .front { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 4px 0 var(--panel-d), 0 6px 8px #0003; }
+.back { background: var(--card, var(--panel)); outline: var(--stitch); outline-offset: -5px; font-size: calc(var(--s) * .42); font-style: normal; }
+.front { transform: rotateY(180deg); background: var(--z); }
+.front svg { display: block; width: 90%; height: 90%; }
+.card.done .front { box-shadow: 0 0 0 4px var(--who), 0 4px 0 var(--panel-d), 0 6px 8px #0003; } /* marco del color de quien la ganó */
+.card.done.new .in { animation: pop .3s; }
+</style>
+</head>
+<body>
+<div id="deco"></div>
+<div id="banner"></div>
+<header>
+  <button id="home" aria-label="Volver al menú">🏠</button><span id="lvl"></span>
+  <span class="tools"><button id="mode" aria-label="Cambiar entre uno y dos jugadores"></button><button id="restart" aria-label="Repartir de nuevo">↻</button></span>
+</header>
+<div id="info"></div>
+<div id="cards"></div>
+<div id="tip"></div>
+<div id="msg" hidden><div id="card"><span id="msgIcon"></span><span id="msgText"></span><button id="msgBtn"></button></div></div>
+
+<script src="memoria.js"></script>
+<script src="mundos.js"></script>
+<script>
+const WHO = ['#3d8bd9', '#ea7aa5'], HEART = ['💙', '💗']; // los dos jugadores
+const WAIT = CALM ? 500 : 900; // ms que quedan a la vista dos cartas distintas
+
+let level = 1, mode = 1, P, s, cards, over, timer;
+try { level = +localStorage.memoriaLevel || 1; mode = +localStorage.memoriaModo === 2 ? 2 : 1; } catch {}
+level = Math.floor(+new URLSearchParams(location.search).get('nivel')) || level; // ?nivel=10 salta a ese nivel
+
+// La partida en curso se guarda en el teléfono tras cada jugada, con el mazo incluido (se reparte al azar cada vez).
+function save() { try { localStorage.memoriaGame = JSON.stringify({ level, s: { ...s, up: [] } }); } catch {} }
+function forget() { try { localStorage.removeItem('memoriaGame'); } catch {} }
+function restore() {
+  try {
+    const g = JSON.parse(localStorage.memoriaGame), n = P.cols * P.rows, t = g.s;
+    const ok = g.level === level && t.players === mode && t.deck.length === n && t.done.length === n && t.score.length === mode
+      && t.deck.every(f => f >= 0 && f < CATS.length) && t.done.every(d => d >= -1 && d < mode) && (t.turn === 0 || t.turn === mode - 1);
+    if (ok) s = { deck: t.deck, players: mode, done: t.done, up: [], moves: t.moves | 0, turn: t.turn, score: t.score };
+  } catch {} // sin partida guardada, o ilegible: se reparte de nuevo
+}
+
+function start(resume) { // resume: retomar la partida guardada (solo al abrir el juego)
+  clearTimeout(timer);
+  P = params(level);
+  s = newState(deal(P.pairs, CATS.length, Math.random), mode);
+  if (resume === true) restore(); else forget();
+  over = false;
+  $('msg').hidden = true;
+  document.querySelectorAll('.confetti').forEach(el => el.remove());
+  enterWorld(level, P.world, false, Math.random);
+  document.body.style.setProperty('--cols', P.cols);
+  document.body.style.setProperty('--rows', P.rows);
+  $('lvl').textContent = `${W.icon} Nivel ${level} · ${W.name}`;
+  $('mode').textContent = mode === 1 ? '👤' : '👥';
+  $('tip').textContent = mode === 2 ? 'De a dos: si aciertas, sigues; si fallas, le toca al otro.' : level < 3 ? 'Encuentra las parejas de gatos en la menor cantidad de intentos.' : '';
+  cards = s.deck.map((face, i) => {
+    const el = chip('card'), inner = chip('in'), front = chip('front');
+    front.style.setProperty('--z', ZONES[face % ZONES.length]);
+    front.innerHTML = cat(face);
+    inner.append(chip('back', null, W.icon), front);
+    el.append(inner);
+    el.onclick = () => tap(i);
+    return el;
+  });
+  $('cards').replaceChildren(...cards);
+  paint();
+}
+
+function paint(fresh = []) { // fresh: cartas recién ganadas (festejan)
+  cards.forEach((el, i) => {
+    el.className = 'card' + (s.done[i] >= 0 || s.up.includes(i) ? ' up' : '') + (s.done[i] >= 0 ? ' done' : '') + (fresh.includes(i) ? ' new' : '');
+    el.style.setProperty('--who', mode === 2 && s.done[i] >= 0 ? WHO[s.done[i]] : '#fff');
+  });
+  $('info').replaceChildren(...(mode === 1
+    ? [chip('pill', null, `Intentos: ${s.moves}`)]
+    : s.score.map((n, p) => {
+      const el = chip('pill' + (p === s.turn && !over ? ' turn' : ''), null, `${HEART[p]} ${n}`);
+      el.style.setProperty('--who', WHO[p]);
+      return el;
+    })));
+}
+
+function hide() { // tapa las dos cartas distintas y pasa el turno
+  clearTimeout(timer);
+  settle(s);
+  paint();
+  save();
+}
+
+function tap(i) {
+  if (over) return;
+  if (s.up.length === 2) hide(); // no hace falta esperar: tocar otra carta tapa las anteriores
+  const pair = [...s.up, i], result = flip(s, i);
+  if (result === 'no') return;
+  paint(result === 'match' ? pair : []);
+  save();
+  if (result === 'miss') timer = setTimeout(hide, WAIT);
+  if (result === 'match' && finished(s)) {
+    over = true;
+    forget();
+    if (mode === 1) try { localStorage.memoriaLevel = level + 1; } catch {} // ya cuenta como ganado aunque cierren antes del cartel
+    const playing = s;
+    setTimeout(() => { if (playing === s) end(); }, 700);
+  }
+}
+
+function end() {
+  paint();
+  const [a, b] = s.score;
+  $('msgIcon').textContent = mode === 1 ? W.icon : a === b ? '🤝' : HEART[a > b ? 0 : 1];
+  $('msgText').textContent = mode === 1 ? `¡Todas las parejas en ${s.moves} intentos!` : a === b ? `¡Empate a ${a}!` : `¡Gana ${HEART[a > b ? 0 : 1]} por ${Math.max(a, b)} a ${Math.min(a, b)}!`;
+  $('msgBtn').textContent = mode === 1 ? 'Siguiente' : 'Otra vez';
+  if (mode === 1) level++;
+  confetti();
+  $('msg').hidden = false;
+}
+
+$('msgBtn').onclick = $('restart').onclick = () => start();
+$('mode').onclick = () => { mode = 3 - mode; try { localStorage.memoriaModo = mode; } catch {} start(); };
+$('home').onclick = () => location.href = './';
+start(true);
+</script>
+</body>
+</html>

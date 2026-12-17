@@ -1,7 +1,7 @@
 // Red primero (las actualizaciones llegan solas), caché como respaldo para jugar sin conexión.
 // Al instalarse guarda todas las páginas, así un juego funciona sin conexión aunque nunca se haya abierto.
 const CACHE = 'parada-v1';
-const FILES = ['./', 'parada.html', 'rincones.html', 'estilo.css', 'mundos.js', 'logic.js', 'rincones.js', 'manifest.webmanifest', 'icon.svg', 'icon.png'];
+const FILES = ['./', 'parada.html', 'rincones.html', 'memoria.html', 'estilo.css', 'mundos.js', 'logic.js', 'rincones.js', 'memoria.js', 'manifest.webmanifest', 'icon.svg', 'icon.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

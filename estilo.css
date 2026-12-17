@@ -144,7 +144,8 @@ body {
 }
 header, #queue, #dock { width: calc(var(--u) * 6 + 16px); }
 header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-#lvl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* los nombres largos se recortan en vez de romper la barra */
+header { width: max(calc(var(--u) * 6 + 16px), min(92vw, 330px)); } /* en pantallas bajitas el tablero se achica, pero la barra no */
+#lvl { min-width: 0; text-align: center; line-height: 1.15; } /* un nombre largo pasa a dos renglones en vez de romper la barra */
 
 /* Paneles: cartel de nivel, botones, fila, parada y tarjeta; el material lo pone el mundo */
 #lvl, button, #queue, #dock, #card {

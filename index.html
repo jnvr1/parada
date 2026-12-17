@@ -32,7 +32,7 @@ h1 { margin: 0; font-size: 1.7em; text-align: center; }
 <h1>¿A qué jugamos?</h1>
 <div id="ded" class="ded"></div>
 <a class="game" href="parada.html"><span class="ico"></span><span><b>Parada</b><small>Saca las piezas y sube a todos los pasajeros.</small><em></em></span></a>
-<a class="game" href="rincones.html"><span class="ico"></span><span><b>Rincones</b><small>Uno por fila, columna y zona, sin tocarse.</small><em></em></span></a>
+<a class="game" href="rincones.html"><span class="ico"></span><span><b>Rincones</b><small>Un gato por fila, columna y zona, sin tocarse.</small><em></em></span></a>
 
 <script src="mundos.js"></script>
 <script>
@@ -45,7 +45,7 @@ setWorld(world(levels[0]), false, Math.random);
 $('ded').textContent = DEDICATORIA;
 document.querySelectorAll('.game').forEach((card, i) => {
   const w = WORLDS[world(levels[i]) % WORLDS.length];
-  card.querySelector('.ico').textContent = w.icon;
+  card.querySelector('.ico').textContent = i ? '🐱' : w.icon; // Rincones es el de los gatos
   card.querySelector('em').textContent = `Nivel ${levels[i]} · ${w.name}`;
 });
 </script>
